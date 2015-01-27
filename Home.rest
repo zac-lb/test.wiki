@@ -1,0 +1,568 @@
+================
+UMCS音视频引擎
+================
+
+UMCS音视频引擎是一套简单可用的、高性能的、统一接口的跨平台音视频引擎。可以在不同设备上支持二人高清音视频，多人音视频。满足各种应用的音视频需求。
+
+.. contents::
+    :local:
+
+
+新手上路
+==========
+获取源码
+----------
+git@gitlab.ultrapowercomm.com:umcs2/umcs2.git
+
+编译代码
+---------
+Android
+`````````````
+* 安装ADT
+* 安装NDK 
+* 安装macports 
+        http://www.macports.org/install.php 
+* 安装coreutils
+        sudo port install coreutils 
+* 设置环境变量
+        ANDROID_NDK_ROOT=NDK目录 ANDROID_SDK_ROOT=SDK目录
+* 编译工程
+       cd trunk ./build.sh
+iOS
+`````````````
+        trunk/webrtc/webrtc.xcodeproj
+
+PC
+`````````````
+        trunk/webrtc/webrtc.sln
+   
+引擎介绍
+-------------
+引擎结构
+`````````````
+结构图
+
+引擎实例
+`````````````
+        生成引擎实例后才能生成本地及远端会话。只有一个引擎实例，不支持同时生成多个引擎实例。
+本地会话
+`````````````
+    本地会话是本地设备的逻辑描述，包括本地音频会话、本地视频会话。
+    
+    * 本地音频会话包含打开关闭音频、音频传输设置、本地音频设置静音、音频扬声器设置、音频发送编码设置等音频相关功能。
+    * 本地视频会话包含打开关闭视频、视频传输设置、视频摄像头预览、视频摄像头选择等视频相关功能。
+远端通道
+`````````````
+    远端通道是通讯对方的设备描述，包括远端音频通道、远端视频通道。
+    
+    * 远端音频通道包含播放远端音频、暂停恢复远端音频等功能。
+    * 远端视频通道包含渲染远端视频、暂停恢复远端视频等功能。
+
+实现音频
+-------------
+初始化引擎
+`````````````
+在使用音视频功能之前需要将引擎初始化
+
+iOS::
+
+    //生成引擎配置，日志级别为error,模式为二人模式
+    UMCSEngineConfig * config = [UMCSEngineConfig makeConfigWithTraceLevel:UMCSTraceLevel_Error isMultiMode:NO]; 
+    //使用配置初始化引擎
+    BOOL ret = [[UMCSMediaEngine Instance]initializeWithConfig:config];
+Android::
+
+    MediaEngine engine  = MediaEngine.getInstance();
+    //生成引擎配置，日志级别为error,模式为二人模式
+    EngineConfig  config  = new EngineConfig(false, TraceLevel.TRACE_ERROR, this); 
+    //使用配置初始化引擎
+    engine.initialize(config);
+PC::
+
+    代码实现
+    
+创建本地会话
+`````````````
+在使用音频功能时，首先需要创建一个音频会话
+
+iOS::
+
+    UMCSAudioSession * localAudioSession = [[UMCSMediaEngine Instance] createAudioSession]; 
+Android::
+
+    AudioSession audioSession = engine.createAudioSession();
+PC::
+
+    代码实现
+创建远端通道
+`````````````
+创建音频会话之后，需要创建一个远端音频通道来对应远端的音频会话
+
+iOS::
+
+    UMCSRemoteAudioChannel* remoteAudioChannel=nil;     
+    BOOL ret = [localAudioSession createRemoteAudioChannel:&remoteAudioChannel];
+Android::
+
+    RemoteAudioChannel remoteAudioChannel  = audioSession.createRemoteChannel();
+PC::
+
+    代码实现
+开始通话
+`````````````
+当音频会话及音频通道创建完成后，需要对音频会话进行传输配置，可指定远端音频会话或中转服务器的IP及端口。
+
+* 配置传输
+iOS::
+    
+   	//本地IP
+    NSString * nsLocalIp = @”192.168.2.5”;
+    //远端IP      
+    NSString * nsRemoteIp = @”192.168.2.7”;
+    //生成本地rtp,rtcp对
+    UMCSRtpRtcpPair * localPair = [[UMCSRtpRtcpPair alloc]init]  ; 
+    localPair.ip = nsLocalIp; 
+    //指定本地RTP，RTCP的发送及接收端口
+    localPair.rtpPort = 8083; 
+    localPair.rtcpPort = 8084;
+    //生成远端rtp,rtcp对
+    UMCSRtpRtcpPair * remotePair = [[UMCSRtpRtcpPair alloc]init]  ; 
+    remotePair.ip = nsRemoteIp; 
+    //指定远端RTP，RTCP的接收端口
+    remotePair.rtpPort = 8083; 
+    remotePair.rtcpPort = 8084;
+    //生成音频传输信息
+    UMCSTransportInfo * audioTransportInfo = [UMCSTransportInfo makeInternalWithLocal:localPair andRemote:remotePair ];  
+    //配置音频传输
+    BOOL ret = [localAudioSession configWithTransport:audioTransportInfo];
+        
+Android::
+
+    //本地IP
+    String localIp = "192.168.2.5";
+    //远端IP
+    String remoteIp = "192.168.2.7";
+    //本地RTP端口
+    short localRrpPort = 8083;
+    //本地RTCP端口
+    short localRrpPort = 8084;
+    /远端RTP端口
+    short remoteRrpPort = 8083;
+    //远端RTCP端口
+    short remoteRrpPort = 8084;
+    //生成音频传输信息
+    TransportInfo transportConfig  = TransportInfo.createInternalTransport(localIp,localRrpPort,localRtcpPort,remoteIp,remoteRtpPort,remoteRtcpPort);
+    //配置音频传输
+    audioSession.configTransport(transportConfig);
+PC::
+
+    代码实现
+    
+* 启动音频通话
+配置传输信息成功后，可启动音频，当双方都启动成功后，音频通话开始工作。
+
+iOS::
+    
+    //启动音频
+    ret = [localAudioSession start];
+        
+Android::
+
+    //启动音频
+    boolean ret = audioSession.start();
+PC::
+
+    代码实现
+
+实现视频
+--------------
+初始化引擎
+`````````````
+iOS::
+    
+    //生成引擎配置，日志级别为error,模式为二人模式
+    UMCSEngineConfig * config = [UMCSEngineConfig makeConfigWithTraceLevel:UMCSTraceLevel_Error isMultiMode:NO];
+    BOOL ret = [[UMCSMediaEngine Instance]initializeWithConfig:config];
+
+Android::
+
+    MediaEngine engine  = MediaEngine.getInstance();
+    //生成引擎配置，日志级别为error,模式为二人模式
+    EngineConfig  config  = new EngineConfig(false, TraceLevel.TRACE_ERROR, this); 
+    //使用配置初始化引擎
+    engine.initialize(config);
+PC::
+
+    代码实现
+创建本地会话
+`````````````
+iOS::
+    
+    //创建跟视频关联的音频会话
+    UMCSAudioSession * localAudioSession = [[UMCSMediaEngine Instance] createAudioSession];
+    //创建视频会话
+    UMCSVideoSession * localVideoSession = [[UMCSMediaEngine Instance] createVideoSession];    
+    //打开前置摄像头      
+    ret = [localVideoSession openCameraOnIndex:1];  
+    //开始本地预览    
+    ret = [localVideoSession startPreviewOnView:(_localView)]; 
+
+Android::
+
+    //创建跟视频关联的音频会话
+    AudioSession audioSession = engine.createAudioSession();
+    //创建视频会话
+    VideoSession videoSession = engine.createVideoSession();
+    //创建本地视图
+    SurfaceView localView = ViERenderer.CreateLocalRenderer(this);
+    // smallZeroShow 为LinearLayout等类型的视图容器
+    smallZeroShow.addView(localView);   
+    //设置本地视频在上层
+    localView.setZOrderOnTop(true);
+    //打开摄像头
+    videoSession.openCamera(cameraIndex);
+    //开始预览本地视图
+    videoSession.startPreview(localView);
+PC::
+
+    代码实现
+
+创建远端通道
+`````````````
+iOS::
+    
+    //创建远端音频通道
+    UMCSRemoteAudioChannel* remoteAudioChannel=nil;     
+    BOOL ret = [localAudioSession createRemoteAudioChannel:&remoteAudioChannel];
+    //创建远端视频通道
+    UMCSRemoteVideoChannel * remoteVideoChannel=nil;        
+    ret = [localVideoSession createRemoteVideoChannel:&remoteVideoChannel];
+    //启动远端渲染    
+    ret = [remoteVideoChannel startRenderOnView:_remoteView]; 
+    
+Android::
+
+    //创建远端音频通道
+    RemoteAudioChannel remoteAudioChannel  = audioSession.createRemoteChannel();
+    //创建远端视频通道
+    RemoteVideoChannel remoteVideoChannel   = videoSession.createRemoteChannel();
+    //创建远端视图
+    SurfaceView remoteView  = ViERenderer.CreateRenderer(this, true);
+    bigZeroShow.addView(remoteView);    /* bigZeroShow 为LinearLayout等类型的视图容器 */
+    //开始播放远端视频
+    remoteVideoChannel.startRender(remoteView);
+PC::
+
+    代码实现
+    
+开始通话
+`````````````
+* 配置传输
+iOS::
+  
+    //本地IP
+    NSString * nsLocalIp = @”192.168.2.5”;
+    //远端IP      
+    NSString * nsRemoteIp = @”192.168.2.7”;
+    //配置音频传输
+    //生成本地rtp,rtcp对
+    UMCSRtpRtcpPair * localPair = [[UMCSRtpRtcpPair alloc]init]  ; 
+    localPair.ip = nsLocalIp; 
+    //指定本地RTP，RTCP的发送及接收端口
+    localPair.rtpPort = 8083; 
+    localPair.rtcpPort = 8084;
+    //生成远端rtp,rtcp对
+    UMCSRtpRtcpPair * remotePair = [[UMCSRtpRtcpPair alloc]init]  ; 
+    remotePair.ip = nsRemoteIp; 
+    //指定远端RTP，RTCP的接收端口
+    remotePair.rtpPort = 8083; 
+    remotePair.rtcpPort = 8084;
+    //生成音频传输信息
+    UMCSTransportInfo * audioTransportInfo = [UMCSTransportInfo makeInternalWithLocal:localPair andRemote:remotePair ];
+    BOOL ret = [localAudioSession configWithTransport:audioTransportInfo];  
+    //配置视频传输
+    UMCSRtpRtcpPair * localVideoPair = [[UMCSRtpRtcpPair alloc]init]  ;
+    localVideoPair.ip = nsLocalIp; 
+    localVideoPair.rtpPort = 8081; 
+    localVideoPair.rtcpPort = 8082;
+    UMCSRtpRtcpPair * remoteVideoPair = [[UMCSRtpRtcpPair alloc]init]  ;    
+    remoteVideoPair.ip = nsRemoteIp; 
+    remoteVideoPair.rtpPort = 8081; 
+    remoteVideoPair.rtcpPort = 8082;
+    UMCSTransportInfo * videoTransportInfo = [UMCSTransportInfo makeInternalWithLocal:localVideoPair andRemote:remoteVideoPair ];   
+    ret = [localVideoSession configWithTransport:videoTransportInfo]; 
+        
+Android::
+
+    //本地IP
+    String localIp = "192.168.2.5";
+    //远端IP
+    String remoteIp = "192.168.2.7";
+    //本地RTP端口
+    short localRrpPort = 8083;
+    //本地RTCP端口
+    short localRrpPort = 8084;
+    /远端RTP端口
+    short remoteRrpPort = 8083;
+    //远端RTCP端口
+    short remoteRrpPort = 8084;
+    //生成音频传输信息
+    TransportInfo transportConfig  = TransportInfo.createInternalTransport(localIp,localRrpPort,localRtcpPort,remoteIp,remoteRtpPort,remoteRtcpPort);
+    //配置音频传输
+    audioSession.configTransport(transportConfig);
+    
+    //本地IP
+    String localIp = "192.168.2.5";
+    //远端IP
+    String remoteIp = "192.168.2.7";
+    //本地RTP端口
+    short localRrpPort = 8085;
+    //本地RTCP端口
+    short localRrpPort = 8086;
+    /远端RTP端口
+    short remoteRrpPort = 8085;
+    //远端RTCP端口
+    short remoteRrpPort = 8086;
+    //生成视频传输信息
+    TransportInfo transportConfig  = TransportInfo.createInternalTransport(localIp,localRrpPort,localRtcpPort,remoteIp,remoteRtpPort,remoteRtcpPort);
+    //配置视频传输
+    videoSession.configTransport(transportConfig);
+PC::
+
+    代码实现
+    
+* 启动通话
+iOS::
+
+    //启动音频
+    ret = [localAudioSession start];
+    //启动视频
+    ret = [localVideoSession start];  
+
+
+Android::
+
+    //启动音频
+    boolean ret = audioSession.start();
+    //启动视频
+    ret = videoSession.start();
+PC::
+
+    代码实现
+
+功能进阶
+===========
+设置视频编码
+-----------
+iOS::
+
+    //设置为VP8编码
+    [localVideoSession setSendCodec:UMCSVideoCodec_VP8]; 
+    
+Android::
+
+    //设置为VP8编码
+    videoSession.setSendCodec(VideoCodecType.VIDEO_CODEC_VP8);
+PC::
+
+    代码实现
+
+设置旋转角度
+-----------
+iOS::
+
+    //设置旋转角度为顺时针90度
+    [localVideoSession setRotation:UMCSVideoRotation_ClockWise_90]; 
+    
+Android::
+
+    //设置旋转角度为顺时针90度
+    VideoRotation rotation = VideoRotation.ROTATION_90;
+    videoSession.setRotation(rotation);
+PC::
+
+    代码实现
+
+打开指定摄像头      
+-----------
+iOS::
+
+    //打开前置摄像头
+    ret = [localVideoSession openCameraOnIndex:1];  
+    
+Android::
+
+    //打开前置摄像头
+    videoSession.openCamera(1);
+    
+PC::
+
+    代码实现
+
+关闭摄像头
+-----------
+iOS::
+
+    //关闭摄像头
+    [localVideoSession closeCamera];
+Android::
+
+    代码实现
+PC::
+
+    代码实现
+    
+开始本地预览
+-----------
+iOS::
+
+    //在指定的RenderView上预览本地视频
+    ret = [localVideoSession startPreviewOnView:(_localView)]; 
+    
+Android::
+
+    //在指定的RenderView上预览本地视频
+    videoSession.startPreview(localView);
+PC::
+
+    //m_localView显示本地视频控件
+    videoSession->startPreview(m_localView.GetSafeHwnd());
+
+停止本地预览
+-----------
+iOS::
+
+    [localVideoSession stopPreview];
+    
+Android::
+
+    videoSession.stopPreview();
+PC::
+
+    videoSession->stopPreview();
+
+扬声器设置
+-----------
+iOS::
+
+    if ([localAudioSession isLoudspeakerOn]) 
+    {
+        [localAudioSession setLoudspeakerStatus:FALSE];//听筒
+    }
+    else
+    {
+        [localAudioSession setLoudspeakerStatus:TRUE];//扬声器
+    }
+Android::
+
+    if(audioSession.isLoudspeakerOn())
+    {
+       audioSession.setLoudspeakerOn(false); //听筒
+    }
+    else
+    {
+        audioSession.setLoudspeakerOn(true); //扬声器
+    }
+    
+PC::
+
+    代码实现
+
+静音
+-----------
+iOS::
+
+    //改变本地音频的静音状态，若为静音状态，对方将不会听到声音
+    if ([localAudioSession isMuted]) 
+    {    
+        [localAudioSession unMute];//设置成非静音   
+    }
+    else
+    {   
+        [localAudioSession mute];//设置成静音   
+    }   
+    
+Android::
+    
+    //改变本地音频的静音状态，若为静音状态，对方将不会听到声音
+    if (audioSession.isMute()) 
+    {    
+        audioSession.setMute(false);//设置成非静音   
+    }
+    else
+    {   
+        audioSession.setMute(true);//设置成静音   
+    } 
+PC::
+
+    代码实现
+    
+配置传输
+-----------
+iOS::
+
+    //本地IP
+    NSString * nsLocalIp = @”192.168.2.5”;
+    //远端IP      
+    NSString * nsRemoteIp = @”192.168.2.7”;
+
+    UMCSRtpRtcpPair * localVideoPair = [[UMCSRtpRtcpPair alloc]init]  ; 
+    localVideoPair.ip = nsLocalIp; 
+    localVideoPair.rtpPort = 8081; 
+    localVideoPair.rtcpPort = 8082;
+    UMCSRtpRtcpPair * remoteVideoPair = [[UMCSRtpRtcpPair alloc]init]  ;    
+    remoteVideoPair.ip = nsRemoteIp; 
+    remoteVideoPair.rtpPort = 8081; 
+    remoteVideoPair.rtcpPort = 8082;
+    UMCSTransportInfo * videoTransportInfo = [UMCSTransportInfo makeInternalWithLocal:localVideoPair andRemote:remoteVideoPair ];   
+    ret = [localVideoSession configWithTransport:videoTransportInfo];   
+    
+Android::
+
+    //本地IP
+    String localIp = "192.168.2.5";
+    //远端IP
+    String remoteIp = "192.168.2.7";
+    //本地RTP端口
+    short localRrpPort = 8085;
+    //本地RTCP端口
+    short localRrpPort = 8086;
+    /远端RTP端口
+    short remoteRrpPort = 8085;
+    //远端RTCP端口
+    short remoteRrpPort = 8086;
+    //生成视频传输信息
+    TransportInfo transportConfig  = TransportInfo.createInternalTransport(localIp,localRrpPort,localRtcpPort,remoteIp,remoteRtpPort,remoteRtcpPort);
+    //配置视频传输
+    videoSession.configTransport(transportConfig);
+PC::
+
+    代码实现
+
+重置音频设备
+-----------
+iOS::
+
+    //音频硬件重置
+    [localAudioSession resetAudio];
+    
+Android::
+
+    //音频硬件重置
+    audioSession.reSetAudio();
+PC::
+
+    代码实现
+    
+设置音频编码
+-----------
+iOS::
+
+    [localAudioSession setSendCodec:UMCSAudioCodec_AMRWB];
+    
+Android::
+
+    audioSession.setSendCodec(AudioCodecType.AUDIO_CODEC_AMRWB);
+PC::
+
+    代码实现
